@@ -150,27 +150,11 @@ export default function BrowseCommand() {
           // Merge fetched buckets with default bucket (avoid duplicates)
           const allBuckets = config?.defaultBucket ? Array.from(new Set([config.defaultBucket, ...names])) : names;
           setBuckets(allBuckets);
-          // Show success message if we auto-discovered multiple buckets
-          if (allBuckets.length > 1) {
-            await showToast({
-              style: Toast.Style.Success,
-              title: `Found ${allBuckets.length} buckets`,
-              message: "Switch buckets using the dropdown at the top",
-            });
-          }
         }
       } catch (error) {
         // ListBuckets may fail due to permission issues - this is OK if we have a default bucket
-        // For providers like Cloudflare R2, ListBuckets often fails with "Access Denied"
-        // This is expected and not an error - users can manually add buckets via ⌘+B
         if (selectedBucket || config?.defaultBucket) {
-          // Show helpful tip for users who want to add more buckets
           console.info("ListBuckets not available (common for R2/MinIO). Use ⌘+B to add buckets manually.");
-          await showToast({
-            style: Toast.Style.Success,
-            title: "Connected to bucket",
-            message: "Press ⌘+B to add more buckets manually",
-          });
         } else {
           const { title, message } = friendlyError(error);
           await showToast({
@@ -351,7 +335,7 @@ export default function BrowseCommand() {
       <List searchText={searchText} onSearchTextChange={setSearchText} searchBarPlaceholder="Set a default bucket">
         <List.EmptyView
           title="No bucket configured"
-          description="Go to S3 Manage Profiles and set a default bucket, or press ⌘+B to add one now."
+          description="Go to S3 Manage Profiles and set a default bucket."
           icon={Icon.Tray}
         />
       </List>

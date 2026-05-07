@@ -120,9 +120,25 @@ export async function duplicateProfile(id: string, newName: string): Promise<S3P
   if (!source) {
     return undefined;
   }
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { id: _id, createdAt: _ca, updatedAt: _ua, ...rest } = source;
-  return createProfile({ ...rest, name: newName });
+  const input: ProfileInput = {
+    name: newName,
+    provider: source.provider,
+    region: source.region,
+    accessKeyId: source.accessKeyId,
+    secretAccessKey: source.secretAccessKey,
+    sessionToken: source.sessionToken,
+    awsProfile: source.awsProfile,
+    defaultBucket: source.defaultBucket,
+    defaultPrefix: source.defaultPrefix,
+    customEndpoint: source.customEndpoint,
+    endpointPlaceholderValues: source.endpointPlaceholderValues,
+    forcePathStyle: source.forcePathStyle,
+    cdnDomain: source.cdnDomain,
+    presignedUrlExpirySeconds: source.presignedUrlExpirySeconds,
+    conflictPolicy: source.conflictPolicy,
+    namingPattern: source.namingPattern,
+  };
+  return createProfile(input);
 }
 
 function generateId(): string {
