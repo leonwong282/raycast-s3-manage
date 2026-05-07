@@ -101,7 +101,7 @@ export default function BrowseCommand() {
     if (clientRef.current && selectedBucket) {
       loadObjects({ bucket: selectedBucket, prefix: currentPrefix, reset: true });
     }
-  }, [selectedBucket, currentPrefix]);
+  }, [selectedBucket, currentPrefix, loadObjects]);
 
   const fetchBuckets = useCallback(
     async (client: S3Client) => {
@@ -148,7 +148,7 @@ export default function BrowseCommand() {
   );
 
   const loadObjects = useCallback(
-    async ({ bucket, prefix, reset }: { bucket: string; prefix?: string; reset?: boolean }) => {
+    async ({ bucket, prefix, reset, token }: { bucket: string; prefix?: string; reset?: boolean; token?: string }) => {
       if (!clientRef.current || !config) {
         return;
       }
@@ -157,7 +157,7 @@ export default function BrowseCommand() {
         const result = await listObjects(clientRef.current, config, {
           bucket,
           prefix,
-          continuationToken: reset ? undefined : state.nextToken,
+          continuationToken: reset ? undefined : token,
           delimiter: "/",
         });
         setState((prev) => ({
@@ -187,7 +187,7 @@ export default function BrowseCommand() {
         await showToast({ style: Toast.Style.Failure, title: errorTitle, message: errorMessage });
       }
     },
-    [config, state.nextToken],
+    [config],
   );
 
   const filteredObjects = useMemo(() => {
@@ -291,7 +291,7 @@ export default function BrowseCommand() {
 
   const handleLoadMore = useCallback(() => {
     if (selectedBucket && state.nextToken) {
-      loadObjects({ bucket: selectedBucket, prefix: currentPrefix, reset: false });
+      loadObjects({ bucket: selectedBucket, prefix: currentPrefix, reset: false, token: state.nextToken });
     }
   }, [selectedBucket, state.nextToken, currentPrefix, loadObjects]);
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createS3Client, getS3Config, joinKey, type S3Config } from "./s3-config";
 import { listBuckets, uploadObject } from "./aws";
 import { getActiveProfile, profileToS3Config, buildCdnUrl } from "./profiles";
@@ -117,7 +117,6 @@ export default function UploadClipboardCommand() {
       const result = await uploadObject(client, config, {
         bucket: values.bucket || config.defaultBucket,
         key,
-        prefix: values.prefix,
         body,
         contentType,
       });
@@ -133,6 +132,11 @@ export default function UploadClipboardCommand() {
       } else {
         toast.message = result.url;
         await Clipboard.copy(result.url);
+      }
+
+      // Clean up temp file for clipboard images
+      if (payload.kind === "image" && payload.path?.includes("raycast-s3-upload")) {
+        fs.promises.unlink(payload.path).catch(() => {});
       }
 
       client.destroy();
@@ -306,7 +310,7 @@ async function tryExtractClipboardImage(): Promise<ClipboardPayload | null> {
         end try
       end tell
     `;
-    const result = execSync(`osascript -e '${checkScript}'`, { encoding: "utf8" }).trim();
+    const result = execFileSync("osascript", ["-e", checkScript], { encoding: "utf8" }).trim();
 
     if (result === "none") {
       return null;
@@ -344,7 +348,7 @@ async function tryExtractClipboardImage(): Promise<ClipboardPayload | null> {
            return "error: " & errMsg
          end try`;
 
-    const saveResult = execSync(`osascript -e '${saveScript}'`, { encoding: "utf8" }).trim();
+    const saveResult = execFileSync("osascript", ["-e", saveScript], { encoding: "utf8" }).trim();
 
     if (saveResult.startsWith("error:")) {
       console.error("Failed to save clipboard image:", saveResult);
