@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Form, Icon, List, Toast, showToast, useNavigation } from "@raycast/api";
 import { useCallback, useEffect, useState } from "react";
-import { createS3Client, getS3Config, normalizePrefix, type S3Config } from "./s3-config";
+import { createS3Client, friendlyError, getS3Config, normalizePrefix, type S3Config } from "./s3-config";
 import { deleteByPrefix, listBuckets, listObjects } from "./aws";
 import { getActiveProfile, profileToS3Config } from "./profiles";
 
@@ -9,6 +9,7 @@ export default function DeletePrefixCommand() {
   const [buckets, setBuckets] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedBucket, setSelectedBucket] = useState<string>("");
+  const [error, setError] = useState<string>();
   const { push } = useNavigation();
 
   useEffect(() => {
@@ -29,9 +30,10 @@ export default function DeletePrefixCommand() {
         const bucketList = await listBuckets(client);
         const names = bucketList.map((bucket) => bucket.Name).filter((name): name is string => Boolean(name));
         setBuckets(names);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        await showToast({ style: Toast.Style.Failure, title: "Failed to load buckets", message });
+      } catch (err) {
+        const { title, message } = friendlyError(err);
+        setError(message);
+        await showToast({ style: Toast.Style.Failure, title, message });
       } finally {
         setIsLoading(false);
         client.destroy();
@@ -58,6 +60,7 @@ export default function DeletePrefixCommand() {
       }
     >
       <Form.Description text="Select a bucket and browse folders to delete all objects with that prefix." />
+      {error && <Form.Description title="⚠ Setup Required" text={error} />}
       <Form.Dropdown id="bucket" title="Bucket" value={selectedBucket} onChange={setSelectedBucket}>
         {config.defaultBucket && !buckets.includes(config.defaultBucket) && (
           <Form.Dropdown.Item value={config.defaultBucket} title={config.defaultBucket} />
@@ -97,8 +100,8 @@ function FolderPicker({ config, bucket, parentPrefix }: FolderPickerProps) {
         });
         setFolders(result.prefixes);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        await showToast({ style: Toast.Style.Failure, title: "Failed to load folders", message });
+        const { title, message } = friendlyError(error);
+        await showToast({ style: Toast.Style.Failure, title, message });
       } finally {
         setIsLoading(false);
         client.destroy();
@@ -192,8 +195,8 @@ function DeleteConfirmation({ config, bucket, prefix }: DeleteConfirmationProps)
         );
         setPreviewCount(result.objects.length);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        await showToast({ style: Toast.Style.Failure, title: "Failed to preview", message });
+        const { title, message } = friendlyError(error);
+        await showToast({ style: Toast.Style.Failure, title, message });
       } finally {
         setIsLoading(false);
         client.destroy();
@@ -222,9 +225,9 @@ function DeleteConfirmation({ config, bucket, prefix }: DeleteConfirmationProps)
       toast.message = `${result.deletedCount} object(s) deleted`;
       pop();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const { title, message } = friendlyError(error);
       toast.style = Toast.Style.Failure;
-      toast.title = "Deletion failed";
+      toast.title = title;
       toast.message = message;
     } finally {
       client.destroy();

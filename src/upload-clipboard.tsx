@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
-import { createS3Client, getS3Config, joinKey, type S3Config } from "./s3-config";
+import { createS3Client, friendlyError, getS3Config, joinKey, type S3Config } from "./s3-config";
 import { listBuckets, uploadObject } from "./aws";
 import { getActiveProfile, profileToS3Config, buildCdnUrl } from "./profiles";
 import { resolveNamingPattern, DEFAULT_NAMING_PATTERNS, PATTERN_VARIABLES, type PatternContext } from "./providers";
@@ -92,9 +92,9 @@ export default function UploadClipboardCommand() {
         setBuckets(names);
         client.destroy();
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const { title, message } = friendlyError(err);
         setError(message);
-        await showToast({ style: Toast.Style.Failure, title: "Failed to list buckets", message });
+        await showToast({ style: Toast.Style.Failure, title, message });
       } finally {
         setIsLoading(false);
       }
@@ -141,9 +141,9 @@ export default function UploadClipboardCommand() {
 
       client.destroy();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const { title, message } = friendlyError(err);
       toast.style = Toast.Style.Failure;
-      toast.title = "Upload failed";
+      toast.title = title;
       toast.message = message;
     }
   }
@@ -159,7 +159,7 @@ export default function UploadClipboardCommand() {
         </ActionPanel>
       }
     >
-      {error && <Form.Description title="Error" text={error} />}
+      {error && <Form.Description title="⚠ Setup Required" text={error} />}
       {payload ? (
         <Form.Description title="Clipboard" text={`${payload.kind.toUpperCase()}: ${payload.label}`} />
       ) : (

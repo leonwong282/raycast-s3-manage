@@ -16,7 +16,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { S3Client, _Object } from "@aws-sdk/client-s3";
 import os from "node:os";
 import path from "node:path";
-import { buildObjectUrl, buildS3Uri, createS3Client, getS3Config, isImageKey, parentPrefix } from "./s3-config";
+import {
+  buildObjectUrl,
+  buildS3Uri,
+  createS3Client,
+  friendlyError,
+  getS3Config,
+  isImageKey,
+  parentPrefix,
+} from "./s3-config";
 import { createPresignedUrl, deleteObject, downloadObject, listBuckets, listObjects } from "./aws";
 import { getActiveProfile, profileToS3Config, buildCdnUrl } from "./profiles";
 
@@ -78,8 +86,8 @@ export default function BrowseCommand() {
     try {
       client = createS3Client(config);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      showToast({ style: Toast.Style.Failure, title: "Configuration error", message });
+      const { title, message } = friendlyError(error);
+      showToast({ style: Toast.Style.Failure, title, message });
       setState((prev) => ({ ...prev, isLoading: false, error: message }));
       return;
     }
@@ -96,6 +104,36 @@ export default function BrowseCommand() {
       client.destroy();
     };
   }, [config]);
+
+  const loadObjects = useCallback(
+    async ({ bucket, prefix, reset, token }: { bucket: string; prefix?: string; reset?: boolean; token?: string }) => {
+      if (!clientRef.current || !config) {
+        return;
+      }
+      setState((prev) => ({ ...prev, isLoading: true, error: undefined }));
+      try {
+        const result = await listObjects(clientRef.current, config, {
+          bucket,
+          prefix,
+          continuationToken: reset ? undefined : token,
+          delimiter: "/",
+        });
+        setState((prev) => ({
+          ...prev,
+          isLoading: false,
+          objects: reset ? result.objects : [...prev.objects, ...result.objects],
+          prefixes: result.prefixes,
+          nextToken: result.nextContinuationToken,
+          error: undefined,
+        }));
+      } catch (error) {
+        const { title, message } = friendlyError(error);
+        setState((prev) => ({ ...prev, isLoading: false, error: message }));
+        await showToast({ style: Toast.Style.Failure, title, message });
+      }
+    },
+    [config],
+  );
 
   useEffect(() => {
     if (clientRef.current && selectedBucket) {
@@ -134,60 +172,16 @@ export default function BrowseCommand() {
             message: "Press ⌘+B to add more buckets manually",
           });
         } else {
-          // No bucket at all - this is a real problem
-          const message = error instanceof Error ? error.message : String(error);
+          const { title, message } = friendlyError(error);
           await showToast({
             style: Toast.Style.Failure,
-            title: "Cannot list buckets",
-            message: `${message}. Set a default bucket in your profile or press ⌘+B to add one.`,
+            title,
+            message: `${message} Set a default bucket in your profile or press ⌘+B to add one.`,
           });
         }
       }
     },
     [config?.defaultBucket, selectedBucket],
-  );
-
-  const loadObjects = useCallback(
-    async ({ bucket, prefix, reset, token }: { bucket: string; prefix?: string; reset?: boolean; token?: string }) => {
-      if (!clientRef.current || !config) {
-        return;
-      }
-      setState((prev) => ({ ...prev, isLoading: true, error: undefined }));
-      try {
-        const result = await listObjects(clientRef.current, config, {
-          bucket,
-          prefix,
-          continuationToken: reset ? undefined : token,
-          delimiter: "/",
-        });
-        setState((prev) => ({
-          ...prev,
-          isLoading: false,
-          objects: reset ? result.objects : [...prev.objects, ...result.objects],
-          prefixes: result.prefixes,
-          nextToken: result.nextContinuationToken,
-          error: undefined,
-        }));
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        setState((prev) => ({ ...prev, isLoading: false, error: message }));
-
-        // Provide helpful error message for common issues
-        let errorTitle = "Failed to list objects";
-        let errorMessage = message;
-
-        if (message.includes("bucket name is not valid") || message.includes("NoSuchBucket")) {
-          errorTitle = "Bucket not found";
-          errorMessage = `Bucket "${bucket}" does not exist or you don't have access. Check the bucket name and your credentials.`;
-        } else if (message.includes("Access Denied") || message.includes("AccessDenied")) {
-          errorTitle = "Access denied";
-          errorMessage = `No permission to access bucket "${bucket}". Check your R2 API token permissions.`;
-        }
-
-        await showToast({ style: Toast.Style.Failure, title: errorTitle, message: errorMessage });
-      }
-    },
-    [config],
   );
 
   const filteredObjects = useMemo(() => {
@@ -239,9 +233,9 @@ export default function BrowseCommand() {
       toast.style = Toast.Style.Success;
       toast.title = "Object deleted";
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const { title, message } = friendlyError(error);
       toast.style = Toast.Style.Failure;
-      toast.title = "Delete failed";
+      toast.title = title;
       toast.message = message;
     }
   }, []);
@@ -259,9 +253,9 @@ export default function BrowseCommand() {
         toast.title = "Download complete";
         toast.message = filePath;
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const { title, message } = friendlyError(error);
         toast.style = Toast.Style.Failure;
-        toast.title = "Download failed";
+        toast.title = title;
         toast.message = message;
       }
     },
@@ -280,9 +274,9 @@ export default function BrowseCommand() {
         toast.style = Toast.Style.Success;
         toast.title = "Presigned URL copied";
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const { title, message } = friendlyError(error);
         toast.style = Toast.Style.Failure;
-        toast.title = "Failed to generate URL";
+        toast.title = title;
         toast.message = message;
       }
     },
@@ -333,10 +327,21 @@ export default function BrowseCommand() {
   );
 
   if (!config) {
-    // Still loading config
     return (
       <List isLoading={true} searchText={searchText} onSearchTextChange={setSearchText}>
         <List.EmptyView title="Loading..." />
+      </List>
+    );
+  }
+
+  if (state.error && !selectedBucket) {
+    return (
+      <List searchText={searchText} onSearchTextChange={setSearchText}>
+        <List.EmptyView
+          title="Unable to connect"
+          description={`${state.error}\n\nOpen "S3 Manage Profiles" to check your configuration.`}
+          icon={Icon.ExclamationMark}
+        />
       </List>
     );
   }

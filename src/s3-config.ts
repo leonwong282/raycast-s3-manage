@@ -204,3 +204,58 @@ export function isImageKey(key: string): boolean {
   const extension = key.includes(".") ? key.slice(key.lastIndexOf(".")).toLowerCase() : "";
   return IMAGE_EXTENSIONS.has(extension);
 }
+
+export interface FriendlyError {
+  title: string;
+  message: string;
+}
+
+export function friendlyError(error: unknown): FriendlyError {
+  const raw = error instanceof Error ? error.message : String(error);
+
+  if (raw.includes("Access Key ID and Secret Access Key are required")) {
+    return { title: "No credentials configured", message: 'Open "S3 Manage Profiles" to add your access keys.' };
+  }
+  if (raw.includes("InvalidAccessKeyId") || raw.includes("SignatureDoesNotMatch")) {
+    return {
+      title: "Invalid credentials",
+      message: 'Your access key or secret is incorrect. Check them in "S3 Manage Profiles".',
+    };
+  }
+  if (raw.includes("ExpiredToken") || raw.includes("TokenRefreshRequired")) {
+    return {
+      title: "Credentials expired",
+      message: 'Your session token has expired. Update it in "S3 Manage Profiles".',
+    };
+  }
+  if (raw.includes("NoSuchBucket") || raw.includes("bucket name is not valid")) {
+    return {
+      title: "Bucket not found",
+      message: "This bucket doesn't exist or you don't have access. Check the name in your profile.",
+    };
+  }
+  if (raw.includes("AccessDenied") || raw.includes("Access Denied")) {
+    return {
+      title: "Access denied",
+      message: "You don't have permission for this action. Check your API token's permissions.",
+    };
+  }
+  if (
+    raw.includes("ENOTFOUND") ||
+    raw.includes("ECONNREFUSED") ||
+    raw.includes("getaddrinfo") ||
+    raw.includes("NetworkingError")
+  ) {
+    return {
+      title: "Connection failed",
+      message: "Could not reach the storage service. Check your endpoint URL and network connection.",
+    };
+  }
+  if (raw.includes("CredentialsProviderError") || raw.includes("Could not load credentials")) {
+    return {
+      title: "No AWS credentials found",
+      message: 'No credentials found. Set up a profile in "S3 Manage Profiles" or configure ~/.aws/credentials.',
+    };
+  }
+  return { title: "Something went wrong", message: raw };
+}
